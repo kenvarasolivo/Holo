@@ -111,9 +111,9 @@ export async function track(
   const { FilesetResolver, HandLandmarker } =
     await import("@mediapipe/tasks-vision");
   const detector = await HandLandmarker.createFromOptions(
-    await FilesetResolver.forVisionTasks("/wasm"),
+    await FilesetResolver.forVisionTasks(new URL("wasm", document.baseURI).href),
     {
-      baseOptions: { modelAssetPath: "/hand.task" },
+      baseOptions: { modelAssetPath: new URL("hand.task", document.baseURI).href },
       runningMode: "VIDEO",
       numHands: 2,
     },
