@@ -2,6 +2,20 @@
 
 Holo is a browser-based 3D workspace with local webcam gesture tracking.
 
+## Windows desktop control
+
+Double-click **Holo Windows.cmd** on x64 Windows to open a separate always-on-top controller. The first build uses Node.js 22, Windows PowerShell, the .NET Framework compiler and the WebView2 Runtime. It downloads the pinned WebView2 SDK from NuGet. Run `npm run build:windows` after source changes. The built `windows/bin` folder can be copied as a unit and run via Holo.exe without Node.
+
+Click **Start Windows control** and grant camera access. Try pointing at an empty part of the desktop first. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
+
+- Point with only the index finger extended to move across the virtual desktop. Pinch thumb and index briefly and release to click. Hold for 0.38 seconds to drag, then release to drop.
+- Raise index and middle fingers and move vertically to scroll. Pinch with both hands and spread or close them for Ctrl + wheel zoom in supported apps.
+- Hold a spread palm for 0.7 seconds to open commands. Point to highlight an option in the controller, then pinch to choose. Options include app switching, Task View, showing the desktop, right-click at the last cursor position, cancel and stop.
+
+Use ordinary desktop apps at the same privilege level. Elevated windows, UAC prompts and the lock screen are outside the intended scope. The controller does not provide text dictation or arbitrary keyboard input.
+
+Run `node --experimental-strip-types windows/check.mjs` for gesture checks. The built executable accepts `--self-test` to test WebView2 with simulated video and native mouse and keyboard output disabled.
+
 ## Deploy
 
 Push the changes to [kenvarasolivo/Holo](https://github.com/kenvarasolivo/Holo) first. Both hosts serve the same static build. No API keys or environment variables are needed. Open the deployed HTTPS URL directly to grant webcam access.
@@ -17,6 +31,6 @@ Double-click Holo.cmd on Windows with Node.js 22 installed. Keep the terminal op
 
 Drag anywhere on the scene to use Rotate, Move or Scale. Scroll to resize, press R to reset, or select a shape to center it. Enable camera requests video only. Use one index finger to aim, then touch thumb to index to select a highlighted button. Pinch away from buttons and drag to manipulate the object. Pinch with both hands and vary the distance between them to zoom. Hold a spread palm for about 0.65 seconds to toggle commands. Release between gestures. Escape or hiding the tab stops tracking.
 
-The app only controls its own scene. No Windows input injection, accounts, remote inference or video storage. The local model is Google's [MediaPipe hand landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). The public/wasm runtime is copied from @mediapipe/tasks-vision. Refresh it when upgrading the package.
+The web version and Holo.cmd only control the 3D scene. Both modes process video locally. The local model is Google's [MediaPipe hand landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). The public/wasm runtime is copied from @mediapipe/tasks-vision. Refresh it when upgrading the package.
 
 Run npm test with the dev server running at localhost port 5173. The browser test uses a simulated camera and synthetic landmarks. Use npx playwright install chromium if the browser is missing.

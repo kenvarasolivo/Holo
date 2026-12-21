@@ -6,7 +6,8 @@
     "test": "node check.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:windows": "vite build --config windows/vite.config.ts && powershell.exe -NoProfile -File windows/build.ps1"
   },
   "keywords": [],
   "author": "",

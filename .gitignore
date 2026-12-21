@@ -4,3 +4,8 @@ dist
 .vercel/
 .env*
 !.env.example
+windows/sdk/
+windows/sdk.zip
+windows/bin/
+Holo-Windows-x64.zip
+/Holo-Windows-x64/
