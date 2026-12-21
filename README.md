@@ -6,9 +6,9 @@ Holo is a browser-based 3D workspace with local webcam gesture tracking.
 
 Double-click **Holo Windows.cmd** on x64 Windows to open a separate always-on-top controller. The first build uses Node.js 22, Windows PowerShell, the .NET Framework compiler and the WebView2 Runtime. It downloads the pinned WebView2 SDK from NuGet. Run `npm run build:windows` after source changes. The built `windows/bin` folder can be copied as a unit and run via Holo.exe without Node.
 
-Click **Start Windows control** and grant camera access. Try pointing at an empty part of the desktop first. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
+Choose **Practice clicks safely** to check detection without moving or clicking the Windows cursor. The camera preview marks the thumb and index fingertips. Point until the preview says **Pointing**, touch the tips until the markers turn green, then separate them. The counter should increase once. Stop practice and choose **Start Windows control** when ready. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
 
-- Point with only the index finger extended to move across the virtual desktop. Pinch thumb and index briefly and release to click. Hold for 0.38 seconds to drag, then release to drop.
+- Point with the index finger extended, thumb apart and remaining fingers curled. Pinch thumb and index and release to click. To drag, hold the pinch for 0.4 seconds and move your hand, then release to drop.
 - Raise index and middle fingers and move vertically to scroll. Pinch with both hands and spread or close them for Ctrl + wheel zoom in supported apps.
 - Hold a spread palm for 0.7 seconds to open commands. Point to highlight an option in the controller, then pinch to choose. Options include app switching, Task View, showing the desktop, right-click at the last cursor position, cancel and stop.
 

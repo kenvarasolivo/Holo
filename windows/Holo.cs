@@ -12,7 +12,7 @@ sealed class Holo : Form {
     readonly Timer watchdog = new Timer { Interval = 100 };
     readonly bool test;
     bool passed;
-    bool armed, held, frames;
+    bool armed, held, frames, practice;
     long lastFrame;
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
@@ -46,20 +46,21 @@ sealed class Holo : Form {
         try { if(view.CoreWebView2!=null) view.CoreWebView2.PostWebMessageAsString(reason); } catch(COMException) {}
     }
     void Receive(string s) {
-        if(s=="arm" && !armed && WindowState!=FormWindowState.Minimized && (test || GetForegroundWindow()==Handle)) {
+        if((s=="arm" || s=="practice") && !armed && WindowState!=FormWindowState.Minimized && (test || GetForegroundWindow()==Handle)) {
             if(!test && !RegisterHotKey(Handle,1,0x4006,0x77)) {
                 view.CoreWebView2.PostWebMessageAsString("Stop shortcut unavailable");
                 return;
             }
             armed=true; frames=false; lastFrame=clock.ElapsedMilliseconds;
-            Text="Holo active | Ctrl + Shift + F8 to stop";
-            if(view.CoreWebView2!=null) view.CoreWebView2.PostWebMessageAsString("armed");
+            practice=s=="practice";
+            Text=practice?"Holo | Practice only":"Holo active | Ctrl + Shift + F8 to stop";
+            if(view.CoreWebView2!=null) view.CoreWebView2.PostWebMessageAsString(practice?"practice":"armed");
             return;
         }
         if(!armed) return;
         if(s=="stop") { Stop(); return; }
         if(s=="frame") { lastFrame=clock.ElapsedMilliseconds; frames=true; return; }
-        if(!frames) return;
+        if(!frames || practice) return;
         if(s=="up") { Release(); return; }
         if(s.StartsWith("move ")) {
             string[] parts=s.Split(' ');
@@ -164,6 +165,9 @@ sealed class Holo : Form {
         using(var app=new Holo(test)) {
             if(test) {
                 app.Receive("down"); if(app.held) return 1;
+                app.Receive("practice"); app.Receive("frame"); app.Receive("down");
+                if(app.held || !app.practice) return 5;
+                app.Stop();
                 app.Receive("arm"); app.Receive("frame"); app.Receive("down");
                 if(!app.held) return 2;
                 app.Stop(); if(app.held || app.armed) return 3;

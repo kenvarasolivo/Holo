@@ -25,7 +25,7 @@ frame(790, point);
 assert.equal(events.pop(), "click");
 frame(800, point);
 frame(850, pinch);
-frame(1300, pinch);
+frame(1300, hand("pinch", 0.56));
 frame(1400);
 assert.deepEqual(
   events.slice(-3).map((s) => s.split(" ")[0]),
@@ -38,10 +38,68 @@ frame(1700, pinch, hand("pinch", 0.7));
 frame(1800, pinch, hand("pinch", 0.8));
 assert.equal(events.pop(), "zoomIn");
 frame(1900, hand("palm"));
+frame(2300, hand("palm"));
 frame(2700, hand("palm"));
 frame(2800, hand("point", 0.8, 0.22));
 frame(2900, pinch);
 frame(3050, pinch);
 assert.equal(events.pop(), "switch");
 assert.equal(input.selection(), -1);
+function checkClick(sequence, expected = 1) {
+  const actions = [];
+  const test = controller((a) => actions.push(a));
+  for (const [t, h] of sequence) test.frame(h ? [h] : [], t);
+  assert.deepEqual(
+    actions.filter((a) => !a.startsWith("move ")),
+    Array(expected).fill("click"),
+  );
+}
+const bent = hand("point", 0.5, 0.51);
+const near = hand("pinch");
+near[4] = { x: 0.56, y: 0.27 };
+checkClick([
+  [0, point],
+  [40, bent],
+  [80, near],
+  [130, near],
+  [180, point],
+]);
+checkClick([
+  [0, point],
+  [40, pinch],
+  [72, point],
+]);
+checkClick([[0, point], [50, pinch], [100], [160, point]]);
+checkClick([[0, point], [50, pinch], [150], [280], [320, point]], 0);
+checkClick([
+  [0, point],
+  [50, pinch],
+  [300, pinch],
+  [500, pinch],
+  [900, pinch],
+  [1030, point],
+]);
+checkClick(
+  [
+    [0, point],
+    [50, near],
+    [82, point],
+  ],
+  0,
+);
+checkClick(
+  [
+    [0, pinch],
+    [100, pinch],
+    [180, point],
+  ],
+  0,
+);
+checkClick([
+  [0, point],
+  [70, pinch],
+  [180, point],
+  [200, pinch],
+  [260, point],
+]);
 console.log("Windows gesture tests passed");
