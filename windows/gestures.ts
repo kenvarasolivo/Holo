@@ -1,4 +1,5 @@
-﻿type Point = { x: number; y: number };
+﻿import { fingerTap, pose } from "../src/poses.ts";
+import type { Point } from "../src/vision";
 export const commands = [
   "Switch app",
   "Task view",
@@ -8,7 +9,10 @@ export const commands = [
   "Stop",
 ];
 export function controller(send: (action: string) => void) {
-  let aimedUntil = -1,
+  const tap = fingerTap();
+  let wasTwo = false,
+    zoomPalms = false,
+    aimedUntil = -1,
     lastSeen = -Infinity,
     pointing = false,
     confirmed = false,
@@ -26,11 +30,9 @@ export function controller(send: (action: string) => void) {
   let aspect = 4 / 3;
   const distance = (a: Point, b: Point) =>
     Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-  // Use two palm dimensions so wrist foreshortening doesn't hide contact.
-  const gap = (a: Point[]) =>
-    distance(a[4], a[8]) /
-    Math.max(0.035, distance(a[0], a[9]), distance(a[5], a[17]));
   function release() {
+    tap.reset();
+    wasTwo = false;
     if (down) send("up");
     aimedUntil = -1;
     pointing = confirmed = down = held = false;
@@ -40,9 +42,19 @@ export function controller(send: (action: string) => void) {
   const move = () =>
     send("move " + Math.round(x * 10000) + " " + Math.round(y * 10000));
   const selected = () => Math.min(2, Math.floor(y * 3)) * 2 + Number(x > 0.5);
+  function choose() {
+    const action = ["switch", "tasks", "desktop", "right", "cancel", "stop"][
+      selected()
+    ];
+    if (action !== "cancel") send(action);
+    menu = false;
+    release();
+  }
   function frame(hands: Point[][], t: number, ratio = 4 / 3) {
     aspect = ratio;
     if (!hands.length) {
+      tap.reset();
+      pointing = false;
       if (!down && t - lastSeen < 160) return "Finding hand…";
       release();
       return "Show one hand";
@@ -52,15 +64,19 @@ export function controller(send: (action: string) => void) {
     lastSeen = t;
     const h = hands[0],
       tip = h[8];
-    const pinch = (a: Point[]) => gap(a) < (held || span ? 0.58 : 0.39);
-    const extended = (i: number) =>
-      distance(h[i], h[0]) > distance(h[i - 2], h[0]) * 1.15;
+    const shape = pose(h, aspect, wasTwo);
+    const threshold = held || (span && !zoomPalms) ? 0.58 : 0.39;
+    const pinch = shape.gap < threshold;
     if (hands.length > 1) {
-      const d = distance(tip, hands[1][8]),
-        prev = span;
-      const bothPinched = hands.every(pinch);
+      const other = pose(hands[1], aspect);
+      const palms = shape.palm && other.palm;
+      const joint = palms ? 9 : 8;
+      const d = distance(h[joint], hands[1][joint]),
+        prev = palms === zoomPalms ? span : 0;
+      zoomPalms = palms;
+      const bothPinched = pinch && other.gap < threshold;
       release();
-      if (menu || !bothPinched) return "Pinch with both hands";
+      if (menu || (!bothPinched && !palms)) return "Open both hands";
       span = prev || d;
       if (Math.abs(d - span) > 0.065) {
         send(d > span ? "zoomIn" : "zoomOut");
@@ -68,13 +84,28 @@ export function controller(send: (action: string) => void) {
       }
       return "Zoom";
     }
+    if (span && zoomPalms && shape.palm) palm = Infinity;
     span = 0;
-    if (
-      !held &&
-      !pinch(h) &&
-      [8, 12, 16, 20].every(extended) &&
-      distance(h[4], h[5]) > 0.5 * distance(h[0], h[9])
-    ) {
+    const pair = shape.two && !held && !pinch;
+    const tapped = tap.update(
+      t,
+      tip,
+      aspect,
+      pair,
+      shape.point && !pinch,
+      pointing && !wasTwo,
+    );
+    wasTwo = pair;
+    if (tapped) {
+      if (menu) {
+        choose();
+        return "Selected";
+      }
+      send("click");
+      release();
+      return "Click";
+    }
+    if (!held && !pinch && shape.palm) {
       const start = palm || t;
       release();
       palm = start;
@@ -82,33 +113,23 @@ export function controller(send: (action: string) => void) {
         menu = !menu;
         palm = Infinity;
       }
-      return menu ? "Point, then pinch to choose" : "Open palm";
+      return menu ? "Point, then tap to choose" : "Open palm";
     }
     palm = 0;
-    if (pinch(h)) {
+    if (pinch) {
       scroll = undefined;
       if (!held && t > aimedUntil) return "Point first, then pinch";
       if (!held) {
         held = true;
         since = t;
         anchor = tip;
-        confirmed = gap(h) < 0.24;
+        confirmed = shape.gap < 0.24;
       } else {
         confirmed = true;
       }
       if (menu) {
         if (t - since > 90) {
-          const action = [
-            "switch",
-            "tasks",
-            "desktop",
-            "right",
-            "cancel",
-            "stop",
-          ][selected()];
-          if (action !== "cancel") send(action);
-          menu = false;
-          release();
+          choose();
         }
         return "Selecting";
       }
@@ -116,7 +137,7 @@ export function controller(send: (action: string) => void) {
       if (
         !down &&
         t - since >= 150 &&
-        gap(h) < 0.39 &&
+        shape.gap < 0.39 &&
         anchor &&
         distance(anchor, tip) > 0.032
       ) {
@@ -138,24 +159,35 @@ export function controller(send: (action: string) => void) {
       return click ? "Click" : "Released";
     }
     // Keep the last target while fingers curl together, even across a lost frame.
-    if (t <= aimedUntil && gap(h) < 0.56) return "Closing fingers";
-    if (!extended(8) || (extended(16) && extended(20))) {
+    if (!pair && t <= aimedUntil && shape.gap < 0.56) return "Closing fingers";
+    if (!shape.point && !pair) {
       scroll = undefined;
       pointing = false;
       return "Point to move";
     }
-    if (!menu && extended(12) && !extended(16) && !extended(20)) {
+    if (pair) {
+      aimedUntil = -1;
       pointing = false;
+      if (menu)
+        return tap.ready()
+          ? "Lower to select"
+          : tap.pending()
+            ? "Hold briefly"
+            : "Point to choose";
       scroll ??= tip.y;
       if (Math.abs(tip.y - scroll) > 0.035) {
-        aimedUntil = -1;
+        tap.reset();
         send(tip.y < scroll ? "wheelUp" : "wheelDown");
         scroll = tip.y;
       }
-      return "Scrolling";
+      return tap.ready()
+        ? "Lower to click"
+        : tap.pending()
+          ? "Hold briefly"
+          : "Scrolling";
     }
     scroll = undefined;
-    if (gap(h) < 0.58) return "Separate thumb and index";
+    if (shape.gap < 0.58) return "Separate thumb and index";
     const dx = clamp(1 - tip.x) - x,
       dy = clamp(tip.y) - y;
     const delta = Math.hypot(dx, dy);
@@ -175,5 +207,6 @@ export function controller(send: (action: string) => void) {
     release,
     selection: () => (menu ? selected() : -1),
     pinched: () => held,
+    twoFingers: () => wasTwo,
   };
 }

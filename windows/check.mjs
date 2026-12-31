@@ -102,4 +102,56 @@ checkClick([
   [200, pinch],
   [260, point],
 ]);
+
+const two = hand("scroll");
+checkClick([
+  [0, point],
+  [40, two],
+  [140, two],
+  [190, point],
+]);
+checkClick(
+  [
+    [0, point],
+    [40, two],
+    [90, point],
+  ],
+  0,
+);
+checkClick([[0, point], [40, two], [140, two], [170], [210, point]], 0);
+checkClick(
+  [
+    [0, point],
+    [40, two],
+    [140, two],
+    [180, hand("scroll", 0.58)],
+    [210, point],
+  ],
+  0,
+);
+checkClick(
+  [
+    [0, two],
+    [100, two],
+    [160, point],
+  ],
+  0,
+);
+const actions = [];
+const test = controller((a) => actions.push(a));
+test.frame([point], 0);
+test.frame([two], 40);
+test.frame([hand("scroll", 0.5, 0.34)], 150);
+test.frame([point], 200);
+test.frame([hand("palm", 0.4), hand("palm", 0.6)], 250);
+test.frame([hand("palm", 0.3), hand("palm", 0.7)], 330);
+test.frame([hand("palm", 0.4), hand("palm", 0.6)], 420);
+test.frame([hand("palm")], 500);
+test.frame([hand("palm")], 950);
+test.frame([hand("palm")], 1350);
+assert.equal(test.selection(), -1);
+assert.deepEqual(
+  actions.filter((a) => !a.startsWith("move ")),
+  ["wheelDown", "zoomIn", "zoomOut"],
+);
 console.log("Windows gesture tests passed");

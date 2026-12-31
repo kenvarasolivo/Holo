@@ -25,21 +25,19 @@ try {
   await p.keyboard.press("r");
   assert(first.equals(await capture()));
   await p.getByText("Play gesture demo").click();
-  await p.getByText("Pinching", { exact: true }).waitFor();
+  await p.getByText("Rotating", { exact: true }).waitFor();
   await p.getByText("Show assembly").waitFor();
   await p.getByText("Zooming", { exact: true }).waitFor();
   await p.getByText("42 points").waitFor();
   await p.getByText("Camera off").waitFor();
   await p.getByText("Show assembly").click();
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "part.stl",
-      mimeType: "model/stl",
-      buffer: Buffer.from(
-        "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid part",
-      ),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "part.stl",
+    mimeType: "model/stl",
+    buffer: Buffer.from(
+      "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid part",
+    ),
+  });
   await p.getByText("Load sample motor").click();
   await p.getByText("Healthcare").click();
   await p.getByText("14 of 27").waitFor();
@@ -73,7 +71,11 @@ try {
   await p.getByText("Camera off").waitFor();
   assert.notEqual(await ink(), blank);
   await p.getByLabel("Undo").click();
-  assert.equal(await ink(), blank, "Lifting the pen should end a single stroke");
+  assert.equal(
+    await ink(),
+    blank,
+    "Lifting the pen should end a single stroke",
+  );
   await p.locator("input[type=file]").setInputFiles(await saved.path());
   await p.getByText("Engineering", { exact: true }).click();
   const results = await p.evaluate(async () => {
@@ -105,6 +107,48 @@ try {
     return [moves, Math.round(ratio), menus];
   });
   assert.deepEqual(results, [1, 2, 1]);
+  const gestures = await p.evaluate(async () => {
+    const { gestures } = await import("/src/hands.ts");
+    const { penSample, sample } = await import("/src/vision.ts");
+    let clicks = 0,
+      moves = 0,
+      menus = 0,
+      zoom = 1;
+    const target = document.createElement("button");
+    target.style =
+      "position:fixed;left:45%;top:45%;width:10%;height:10%;z-index:99";
+    target.onclick = () => clicks++;
+    document.body.append(target);
+    const read = gestures(
+      document.createElement("div"),
+      () => moves++,
+      (r) => (zoom *= r),
+      () => menus++,
+    );
+    const one = penSample(0.5, 0.5, true),
+      two = penSample(0.5, 0.5, false);
+    read([one], 0);
+    read([two], 50);
+    read([two], 150);
+    read([one], 200);
+    read([one], 250);
+    read([two], 300);
+    read([two], 400);
+    read([penSample(0.4, 0.5, false)], 450);
+    read([one], 500);
+    target.remove();
+    read([], 550);
+    read([two], 600);
+    read([penSample(0.501, 0.5, false)], 650);
+    read([penSample(0.4, 0.5, false)], 700);
+    read([one], 750);
+    read([sample(-0.1), sample(0.1)], 800);
+    read([sample(-0.2), sample(0.2)], 850);
+    read([sample()], 900);
+    read([sample()], 1700);
+    return [clicks, moves, menus, Math.round(zoom)];
+  });
+  assert.deepEqual(gestures, [1, 1, 0, 2]);
   await p.getByText("Enable camera").click();
   await p.getByText("Show your hand").waitFor();
   await p.keyboard.press("Escape");

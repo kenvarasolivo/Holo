@@ -12,11 +12,11 @@ Files and annotations stay in browser memory. The gesture demo uses simulated ha
 
 Double-click **Holo Windows.cmd** on x64 Windows to open a separate always-on-top controller. The first build uses Node.js 22, Windows PowerShell, the .NET Framework compiler and the WebView2 Runtime. It downloads the pinned WebView2 SDK from NuGet. Run `npm run build:windows` after source changes. The built `windows/bin` folder can be copied as a unit and run via Holo.exe without Node.
 
-Choose **Practice clicks safely** to check detection without moving or clicking the Windows cursor. The camera preview marks the thumb and index fingertips. Point until the preview says **Pointing**, touch the tips until the markers turn green, then separate them. The counter should increase once. Stop practice and choose **Start Windows control** when ready. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
+Choose **Practice clicks safely** to check detection without moving or clicking the Windows cursor. Point until the preview says **Pointing**. Raise your middle finger alongside your index finger. When the preview says **Lower to click**, lower just your middle finger. The counter should increase once. Stop practice and choose **Start Windows control** when ready. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
 
 - Point with your index finger, keeping your thumb apart. Touch thumb to index and release to click. To drag, hold the pinch for 0.15 seconds and move your hand, then release to drop.
-- Raise index and middle fingers and move vertically to scroll. Pinch with both hands and spread or close them for Ctrl + wheel zoom in supported apps.
-- Hold a spread palm for 0.7 seconds to open commands. Point to highlight an option in the controller, then pinch to choose. Options include app switching, Task View, showing the desktop, right-click at the last cursor position, cancel and stop.
+- Raise index and middle fingers and move vertically to scroll. Spread two open palms apart or bring them together for Ctrl + wheel zoom in supported apps.
+- Hold a spread palm for 0.7 seconds to open commands. Point to highlight an option in the controller, then raise and lower your middle finger or pinch to choose. Options include app switching, Task View, showing the desktop, right-click at the last cursor position, cancel and stop.
 
 Use ordinary desktop apps at the same privilege level. Elevated windows, UAC prompts and the lock screen are outside the intended scope. The controller does not provide text dictation or arbitrary keyboard input.
 
@@ -41,7 +41,15 @@ To test the production build locally, run `npm ci`, `npx playwright install chro
 
 Double-click Holo.cmd on Windows with Node.js 22 installed. Keep the terminal open while using the Edge window. Close the terminal to stop serving the app. After editing, run npm run build to refresh the launcher build or npm run dev for live changes.
 
-Choose a tool, then drag. Scroll to resize or press R to reset the viewer. Enable camera requests video only. Use one index finger to aim, then touch thumb to index to select a highlighted button. Pinch away from buttons and drag to manipulate the object. Pinch with both hands and vary the distance between them to zoom. Hold a spread palm for about 0.65 seconds to toggle commands. Release between gestures. Escape or hiding the tab stops tracking.
+Choose a tool, then drag. Scroll to resize or press R to reset the viewer. Enable camera requests video only. Try **Play gesture demo** to see how each viewer works.
+
+- **Select** by pointing at a button. Raise your middle finger alongside the index finger, keep still for a moment, then lower the middle finger. Pinching also selects.
+- **Engineering** uses a two-finger slide to rotate or move the model. Select Scale and slide up or down for one-handed zoom.
+- **Healthcare** uses the same slide to browse slices, adjust contrast or scale the image. Slide right or up to advance.
+- **Both viewers** support spreading two open hands to zoom in and bringing them together to zoom out. The original pinch and two-pinch gestures also work.
+- **Commands** open when you hold one palm up for about 0.65 seconds. Lower your hand between gestures.
+
+Escape or hiding the tab stops tracking.
 
 The web version and Holo.cmd control only the browser workspace. Both modes process video locally. The local model is Google's [MediaPipe hand landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). The public/wasm runtime is copied from @mediapipe/tasks-vision. Refresh it when upgrading the package.
 

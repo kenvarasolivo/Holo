@@ -41,12 +41,17 @@ import "./style.css";
 
 const tabs = ["Engineering", "Healthcare", "Teaching"],
   colors = ["#54eaff", "#be99ff", "#ffc675", "#ff82ac", "#ffffff"];
+const toolStatus = [
+  ["Rotating", "Moving", "Scaling"],
+  ["Browsing", "Contrast", "Scaling"],
+];
 const guide = [
-  "Point|Aim at a control",
-  "Pinch|Select a control",
-  "Pinch and drag|Use the selected tool",
-  "Two pinches|Spread or close to zoom",
-  "Open palm|Hold to open commands",
+  "Point|Aim with one finger",
+  "Raise and lower middle finger|Select",
+  "Slide two fingers|Use the active tool",
+  "Spread two palms|Zoom in",
+  "Bring palms together|Zoom out",
+  "Hold one palm|Commands",
 ];
 function App() {
   const [page, setPage] = useState(0),
@@ -241,10 +246,13 @@ function App() {
         simulated
           ? 4 / 3
           : video.current!.videoWidth / video.current!.videoHeight,
+        page !== 2 && !panel,
       );
       if (c.signal.aborted) return;
       if (message !== "Pinching" && message !== "Writing") pen.current?.end();
-      info(message);
+      info(
+        message === "Sliding" ? toolStatus[page][state.current.tool] : message,
+      );
       setCount(hands.length * 21);
       skeleton(preview.current!, hands);
     }
@@ -288,7 +296,7 @@ function App() {
           const gap =
             0.175 + 0.065 * Math.sin(((progress - 1) * Math.PI) / 0.7);
           const pair = [-gap, gap].map((offset) =>
-            sample(0, 0, true).map((p) => ({
+            sample().map((p) => ({
               x: (p.x - 0.5) * 0.49 + 0.5 + offset,
               y: p.y * 0.72 + 0.14,
             })),
@@ -316,7 +324,13 @@ function App() {
           );
         } else {
           frame(
-            [sample(0.14 * Math.sin(a), 0.105 * Math.cos(a) - 0.04, down)],
+            [
+              penSample(
+                0.5 + 0.14 * Math.sin(a),
+                0.38 + 0.105 * Math.cos(a),
+                !down,
+              ),
+            ],
             t,
           );
         }
@@ -569,14 +583,16 @@ function App() {
               {input && draw && airPen
                 ? "Point"
                 : input
-                  ? "Pinch and drag"
+                  ? draw
+                    ? "Pinch and drag"
+                    : "Slide two fingers"
                   : "Drag"}{" "}
               to {draw ? "draw" : labels[tool].toLowerCase()}
               {!draw && (
                 <>
                   <b />
                   {input
-                    ? "Two pinches"
+                    ? "Spread hands"
                     : navigator.maxTouchPoints
                       ? "Use Scale"
                       : "Scroll"}{" "}
@@ -851,9 +867,9 @@ function App() {
                   (draw && airPen
                     ? ["One finger", "Two fingers", "Pinch"]
                     : [
-                        "Point",
-                        "Pinch & drag",
-                        draw ? "Open palm" : "Two pinches",
+                        "Point + tap",
+                        draw ? "Pinch & drag" : "Two fingers",
+                        draw ? "Open palm" : "Two palms",
                       ])[i]
                 }
                 <span>
@@ -861,7 +877,7 @@ function App() {
                     (draw && airPen
                       ? ["Write", "Lift pen", "Select"]
                       : [
-                          "Aim",
+                          "Select",
                           draw ? "Draw" : labels[tool],
                           draw ? "Menu" : "Zoom",
                         ])[i]
@@ -899,9 +915,10 @@ function App() {
             ) : panel === "Gesture guide" ? (
               <>
                 <p>
-                  Rest your elbow and keep your hand near the center of the
-                  camera. Touch thumb to index to pinch. In Teaching, turn on
-                  Air pen to write with one finger and lift with two.
+                  Point at a button until it lights up. Briefly raise your
+                  middle finger alongside your index finger, then lower it to
+                  select. To use a viewer tool, start away from buttons and move
+                  both fingers together.
                 </p>
                 {guide.map((g) => (
                   <div className="row" key={g}>
@@ -911,10 +928,9 @@ function App() {
                   </div>
                 ))}
                 <p>
-                  MediaPipe tracks 21 points per hand. Holo compares the gap
-                  between your thumb and index finger with your palm length to
-                  detect a pinch. The demo sends simulated points through the
-                  same controls.
+                  In Teaching, enable Air pen to write with one finger and lift
+                  with two. Pinching still works for selecting and dragging. You
+                  can also zoom with two pinches.
                 </p>
                 <p>
                   <ShieldCheck /> Video stays on this device. Press Esc to stop

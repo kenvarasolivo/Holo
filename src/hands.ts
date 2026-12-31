@@ -1,4 +1,5 @@
 import type { Point } from "./vision";
+import { distance, fingerTap, pose } from "./poses";
 
 export function gestures(
   cursor: HTMLElement,
@@ -8,7 +9,13 @@ export function gestures(
   interactive = true,
   startStroke?: (x: number, y: number) => void,
 ) {
+  const tap = fingerTap();
   let selected = false,
+    wasTwo = false,
+    aimed = false,
+    sliding = false,
+    slideStart: Point | undefined,
+    zoomPose = "",
     last: Point | undefined,
     pressed = false,
     wasWriting = false,
@@ -27,6 +34,10 @@ export function gestures(
   // Preserve the first few samples while checking for an intentional pen pose.
   const pending: Point[] = [];
   function clear() {
+    tap.reset();
+    aimed = wasTwo = sliding = false;
+    slideStart = undefined;
+    zoomPose = "";
     pending.length = 0;
     selected = pressed = wasWriting = false;
     last = palm = pointingSince = undefined;
@@ -34,30 +45,44 @@ export function gestures(
     cursor.hidden = true;
     target(null);
   }
-  return (hands: Point[][], time: number, airPen = false, aspect = 4 / 3) => {
+  return (
+    hands: Point[][],
+    time: number,
+    airPen = false,
+    aspect = 4 / 3,
+    viewer = true,
+  ) => {
     const dt = Math.max(1, Math.min(time - previousTime, 80));
     previousTime = time;
     if (!hands.length) {
       clear();
       return "Show your hand";
     }
-    const dist = (a: Point, b: Point) =>
-      Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-    const gap = (h: Point[]) =>
-      dist(h[4], h[8]) / Math.max(0.035, dist(h[0], h[9]), dist(h[5], h[17]));
     const h = hands[0],
-      contact = gap(h);
-    const pinch = contact < (pressed || span ? 0.55 : 0.36);
+      { gap: contact, point, two, palm: spread } = pose(h, aspect, wasTwo);
+    const pinch = contact < (pressed || zoomPose === "pinch" ? 0.55 : 0.36);
     if (!pinch) selected = false;
     if (selected) return "Selected";
     if (hands.length > 1) {
-      const both = pinch && gap(hands[1]) < (span ? 0.55 : 0.36);
-      const d = Math.max(0.08, dist(h[8], hands[1][8]));
-      const previous = span;
+      const other = pose(hands[1], aspect);
+      const mode =
+        pinch && other.gap < (zoomPose === "pinch" ? 0.55 : 0.36)
+          ? "pinch"
+          : spread && other.palm
+            ? "palms"
+            : "";
+      const joint = mode === "palms" ? 9 : 8;
+      const d = Math.max(0.08, distance(h[joint], hands[1][joint], aspect));
+      const previous = zoomPose === mode ? span : 0;
       clear();
-      if (!both || airPen) return "Use one hand";
-      if (previous && Math.abs(d - previous) > 0.004) zoom(d / previous);
-      span = previous && Math.abs(d - previous) <= 0.004 ? previous : d;
+      if (!viewer || airPen) return "Use one hand";
+      if (!mode) return "Open both hands";
+      zoomPose = mode;
+      span = previous || d;
+      if (Math.abs(d - span) > 0.008) {
+        zoom(d / span);
+        span = d;
+      }
       return "Zooming";
     }
     if (span && pinch) {
@@ -65,13 +90,10 @@ export function gestures(
       selected = pressed = true;
       return "Release pinch";
     }
+    if (span && zoomPose === "palms" && spread) palm = Infinity;
     span = 0;
-    const extended = (i: number) =>
-      dist(h[i], h[0]) > 1.16 * dist(h[i - 2], h[0]);
-    const open =
-      !pinch &&
-      [8, 12, 16, 20].every(extended) &&
-      dist(h[4], h[5]) > 0.52 * dist(h[0], h[9]);
+    zoomPose = "";
+    const open = !pinch && spread;
     if (!open) palm = undefined;
     else {
       palm ??= time;
@@ -84,6 +106,36 @@ export function gestures(
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     const rawX = ((0.86 - h[8].x) / 0.72) * innerWidth;
     const rawY = ((h[8].y - 0.14) / 0.72) * innerHeight;
+    const pair = two && !pinch;
+    const tapped = tap.update(
+      time,
+      h[8],
+      aspect,
+      pair,
+      point && !pinch,
+      aimed && !!button,
+    );
+    if (tapped && button?.isConnected) {
+      const choice = button;
+      clear();
+      choice.click();
+      return "Selected";
+    }
+    aimed = point && !pinch;
+    if (pair && !wasTwo) {
+      sliding = false;
+      slideStart = viewer && !airPen && !button ? h[8] : undefined;
+      if (slideStart) startStroke?.(rawX, rawY);
+    }
+    if (!pair) {
+      slideStart = undefined;
+      sliding = false;
+    }
+    wasTwo = pair;
+    if (tap.pending()) {
+      cursor.classList.add("pinch");
+      return tap.ready() ? "Lower to select" : "Hold briefly";
+    }
     // Keep the aim point fixed as the index bends to touch the thumb.
     if (pinch && !pressed) {
       if (button?.isConnected) {
@@ -114,15 +166,18 @@ export function gestures(
         ? document.elementFromPoint(x, y)
         : null;
     if (interactive)
-      target(hit?.closest<HTMLButtonElement>("button:not(:disabled)") ?? null);
-    const penPose =
-      airPen &&
-      hit?.id === "ink" &&
-      extended(8) &&
-      !extended(12) &&
-      !extended(16) &&
-      !extended(20) &&
-      !pinch;
+      target(
+        !pair && !open
+          ? (hit?.closest<HTMLButtonElement>("button:not(:disabled)") ?? null)
+          : null,
+      );
+    if (!viewer) slideStart = undefined;
+    if (slideStart && last) {
+      if (distance(slideStart, h[8], aspect) > 0.012) sliding = true;
+      if (sliding && (x !== last.x || y !== last.y))
+        drag(x - last.x, y - last.y, x, y);
+    }
+    const penPose = airPen && hit?.id === "ink" && point && !pinch;
     if (penPose) {
       pointingSince ??= time;
       if (!wasWriting) pending.push({ x, y });
@@ -149,10 +204,12 @@ export function gestures(
     cursor.hidden = false;
     cursor.style.transform =
       "translate3d(" + x + "px," + y + "px,0) translate(-50%,-50%)";
-    cursor.classList.toggle("pinch", active);
+    cursor.classList.toggle("pinch", active || sliding);
     wasWriting = writing;
     last = { x, y };
     pressed = pinch;
+    if (button && aimed) return "Raise middle finger";
+    if (slideStart) return sliding ? "Sliding" : "Move two fingers";
     return writing
       ? "Writing"
       : open

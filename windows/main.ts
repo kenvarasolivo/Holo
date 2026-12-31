@@ -44,7 +44,11 @@ function render(index: number) {
     el.classList.toggle("on", i === index),
   );
 }
-function markers(hands: { x: number; y: number }[][], pinch: boolean) {
+function markers(
+  hands: { x: number; y: number }[][],
+  pinch: boolean,
+  two: boolean,
+) {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (canvas.width !== w || canvas.height !== h) {
@@ -54,9 +58,9 @@ function markers(hands: { x: number; y: number }[][], pinch: boolean) {
   ctx.clearRect(0, 0, w, h);
   const scale = Math.min(w / video.videoWidth, h / video.videoHeight);
   for (const hand of hands) {
-    ctx.strokeStyle = pinch ? "#8bffcc" : "#fff";
+    ctx.strokeStyle = pinch || two ? "#8bffcc" : "#fff";
     ctx.lineWidth = 2;
-    for (const i of [4, 8]) {
+    for (const i of two ? [8, 12] : [4, 8]) {
       const x = w / 2 + (0.5 - hand[i].x) * video.videoWidth * scale;
       const y = h / 2 + (hand[i].y - 0.5) * video.videoHeight * scale;
       ctx.beginPath();
@@ -99,7 +103,7 @@ async function start(training: boolean) {
           t,
           video.videoWidth / video.videoHeight,
         );
-        markers(hands, input.pinched());
+        markers(hands, input.pinched(), input.twoFingers());
         if (status === "Click") flashUntil = t + 450;
         const flash = t < flashUntil && !input.pinched();
         output.value = flash ? "Click ✓" : status;
