@@ -1,4 +1,4 @@
-﻿import { chromium } from "playwright";
+import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
   executablePath: process.env.HOLO_CHROMIUM,
@@ -14,8 +14,8 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto("http://localhost:5173");
-  await p.getByText("Knot").waitFor();
   const capture = () => p.locator("#stage").screenshot();
+  await p.getByText("Exploded view").waitFor();
   const first = await capture();
   await p.mouse.move(600, 380);
   await p.mouse.down();
@@ -24,9 +24,47 @@ try {
   assert(!first.equals(await capture()));
   await p.keyboard.press("r");
   assert(first.equals(await capture()));
-  await p.screenshot({ path: "test.png" });
-  await p.getByText("Cube").click();
-  assert(!first.equals(await capture()));
+  await p.getByText("Play gesture demo").click();
+  await p.getByText("Pinching", { exact: true }).waitFor();
+  await p.getByText("Show assembly").waitFor();
+  await p.getByText("Zooming", { exact: true }).waitFor();
+  await p.getByText("42 points").waitFor();
+  await p.getByText("Camera off").waitFor();
+  await p.getByText("Show assembly").click();
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "part.stl",
+      mimeType: "model/stl",
+      buffer: Buffer.from(
+        "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid part",
+      ),
+    });
+  await p.getByText("Load sample motor").click();
+  await p.getByText("Healthcare").click();
+  await p.getByText("14 of 27").waitFor();
+  await p.getByLabel("Next slice").click();
+  await p.getByText("Bookmark slice").click();
+  await p.getByLabel("Previous slice").click();
+  await p.getByRole("button", { name: "15", exact: true }).click();
+  await p.getByText("15 of 27").waitFor();
+  await p.getByText("Annotate view").click();
+  await p.locator("#background").evaluate((img) => img.decode());
+  const ink = () => p.locator("#ink").evaluate((c) => c.toDataURL());
+  const blank = await ink();
+  await p.mouse.move(400, 340);
+  await p.mouse.down();
+  await p.mouse.move(600, 280, { steps: 10 });
+  await p.mouse.up();
+  assert.notEqual(await ink(), blank);
+  const download = p.waitForEvent("download");
+  await p.getByText("Save PNG").click();
+  const saved = await download;
+  assert.equal(await saved.failure(), null);
+  await p.getByLabel("Undo").click();
+  assert.equal(await ink(), blank);
+  await p.locator("input[type=file]").setInputFiles(await saved.path());
+  await p.getByText("Engineering", { exact: true }).click();
   const results = await p.evaluate(async () => {
     const { gestures } = await import("/src/hands.ts");
     let moves = 0,
@@ -61,6 +99,7 @@ try {
   await p.keyboard.press("Escape");
   await p.getByText("Enable camera").waitFor();
   assert.equal(await p.locator("video").evaluate((v) => v.srcObject), null);
+  await p.getByRole("button", { name: "Engineering", exact: true }).click();
   await p.setViewportSize({ width: 390, height: 844 });
   await p.screenshot({ path: "mobile.png" });
   assert.deepEqual(errors, []);

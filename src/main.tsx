@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Video,
@@ -12,71 +12,311 @@ import {
   Maximize,
   Minimize,
   X,
-  Scan,
+  Cog,
+  HeartPulse,
+  PenLine,
+  Layers,
+  Upload,
+  Download,
   ChevronLeft,
+  Bookmark,
+  ScanLine,
+  Play,
+  Undo2,
+  Trash2,
+  Pointer,
+  HandGrab,
+  ZoomIn,
   ChevronRight,
+  ShieldCheck,
+  Square,
+  Activity,
 } from "lucide-react";
-import { scene, names, type Tool } from "./scene";
-import { lake } from "./lake";
+import { scene, parts, notes, type Tool } from "./scene";
+import { sampleStack, picture, composite } from "./files";
 import { gestures, track } from "./hands";
+import { sample, skeleton, ink, type Point } from "./vision";
 import "./style.css";
 
-const tools = [Rotate3D, Move, Scaling, RotateCcw],
-  labels = ["Rotate", "Move", "Scale", "Reset"];
+const tabs = ["Engineering", "Healthcare", "Teaching"],
+  colors = ["#54eaff", "#be99ff", "#ffc675", "#ff82ac", "#ffffff"];
+const guide = [
+  "Point|Aim at a control",
+  "Pinch|Select a control",
+  "Pinch and drag|Use the selected tool",
+  "Two pinches|Spread or close to zoom",
+  "Open palm|Hold to open commands",
+];
 function App() {
-  const [choice, choose] = useState(0),
+  const [page, setPage] = useState(0),
     [tool, setTool] = useState(0),
-    [active, setActive] = useState(false),
-    [status, info] = useState(""),
     [panel, show] = useState(""),
     [full, expand] = useState(false);
+  const [part, select] = useState(-1),
+    [spread, explode] = useState(true),
+    [wire, mesh] = useState(false),
+    [file, setFile] = useState("");
+  const [stack, setStack] = useState<string[]>([]),
+    [slice, setSlice] = useState(13),
+    [magnification, magnify] = useState(1),
+    [contrast, adjust] = useState(1),
+    [marks, mark] = useState<number[]>([]),
+    [sampleSeries, setSample] = useState(true);
+  const [background, setBackground] = useState("triangle.svg"),
+    [title, setTitle] = useState("Geometry lesson");
+  const images = useRef<string[]>([]),
+    distance = useRef(0);
+  const [error, warn] = useState("");
+  const labels =
+    page === 1 ? ["Browse", "Contrast", "Scale"] : ["Rotate", "Move", "Scale"];
+  const [step, caption] = useState("");
+  const [input, setInput] = useState(""),
+    [status, info] = useState(""),
+    [count, setCount] = useState(21),
+    [color, paint] = useState(colors[0]);
   const stage = useRef<ReturnType<typeof scene> | null>(null),
+    pen = useRef<ReturnType<typeof ink> | null>(null),
     controller = useRef<AbortController | null>(null);
-  const mode = useRef(0),
-    overlay = useRef(""),
-    dragging = useRef(false);
-  function select(i: number) {
-    choose(i);
-    stage.current?.reset(i);
-    show("");
+  const cursor = useRef<HTMLDivElement>(null),
+    video = useRef<HTMLVideoElement>(null),
+    preview = useRef<HTMLCanvasElement>(null);
+  const state = useRef({ page, tool, panel, color, stack });
+  state.current = { page, tool, panel, color, stack };
+  const active = input === "camera",
+    demo = input === "demo",
+    engineering = page === 0,
+    medical = page === 1,
+    draw = page === 2;
+  function browse(d: number) {
+    setSlice((v) =>
+      Math.max(0, Math.min(state.current.stack.length - 1, v + d)),
+    );
   }
-  function action(i: number) {
-    if (i === 3) stage.current?.reset();
-    else {
-      mode.current = i;
-      setTool(i);
+  function zoom(r: number) {
+    if (state.current.panel) return;
+    if (state.current.page === 1)
+      magnify((z) => Math.max(0.5, Math.min(4, z * r)));
+    if (state.current.page === 0) stage.current?.scale(r);
+  }
+  function drag(dx: number, dy: number, x: number, y: number) {
+    const { page, tool, panel, color } = state.current;
+    if (panel) return;
+    if (page === 2) pen.current?.draw(x, y, color);
+    else if (page === 0)
+      stage.current?.drag(["Rotate", "Move", "Scale"][tool] as Tool, dx, dy);
+    else if (tool === 0) {
+      distance.current += dx - dy;
+      const steps = Math.trunc(distance.current / 16);
+      if (steps) {
+        browse(steps);
+        distance.current -= steps * 16;
+      }
+    } else if (tool === 1)
+      adjust((v) => Math.min(3, Math.max(0.4, v - dy * 0.01)));
+    else zoom(Math.exp(-dy * 0.009));
+  }
+  function reset() {
+    if (state.current.page === 2) pen.current?.clear();
+    else if (state.current.page === 1) {
+      magnify(1);
+      adjust(1);
+      distance.current = 0;
+      setSlice(Math.floor(state.current.stack.length / 2));
+    } else stage.current?.reset();
+  }
+  function board(url: string, name: string) {
+    pen.current?.clear();
+    setTitle(name);
+    setBackground(url);
+    navigate(2);
+  }
+  function snapshot() {
+    if (engineering) {
+      stage.current?.render();
+      return composite(document.querySelector<HTMLCanvasElement>("#stage")!);
     }
-    show("");
+    if (medical) {
+      const image = document.querySelector<HTMLImageElement>("#scan")!;
+      const c = document.createElement("canvas");
+      c.width = image.naturalWidth;
+      c.height = image.naturalHeight;
+      const ctx = c.getContext("2d")!;
+      ctx.filter = "contrast(" + contrast + ")";
+      const k = Math.max(1, magnification);
+      ctx.drawImage(
+        image,
+        ((1 - k) * c.width) / 2,
+        ((1 - k) * c.height) / 2,
+        c.width * k,
+        c.height * k,
+      );
+      return c.toDataURL();
+    }
+    const canvas = document.querySelector<HTMLCanvasElement>("#ink")!;
+    return composite(
+      document.querySelector<HTMLImageElement>("#background") || canvas,
+      canvas,
+    );
   }
-  function drag(x: number, y: number) {
-    if (!overlay.current)
-      stage.current?.drag(labels[mode.current] as Tool, x, y);
+  function save() {
+    const a = document.createElement("a");
+    a.href = snapshot();
+    a.download =
+      "Holo-" + tabs[page] + (medical ? "-" + (slice + 1) : "") + ".png";
+    a.click();
+  }
+  async function open(files: File[]) {
+    warn("");
+    try {
+      if (engineering) {
+        if (files[0].size > 30000000) throw Error();
+        stage.current!.load(await files[0].arrayBuffer());
+        setFile(files[0].name);
+        select(-1);
+        mesh(false);
+      } else if (medical) {
+        const urls = await Promise.all(
+          files
+            .sort((a, b) =>
+              a.name.localeCompare(b.name, undefined, { numeric: true }),
+            )
+            .map(picture),
+        );
+        setStack(urls);
+        setSample(false);
+        setSlice(0);
+        mark([]);
+        adjust(1);
+        magnify(1);
+      } else board(await picture(files[0]), files[0].name);
+    } catch {
+      warn(
+        engineering
+          ? "Choose a valid STL under 30 MB."
+          : "Choose a PNG or JPEG image.",
+      );
+    }
   }
   function stop() {
     controller.current?.abort();
     controller.current = null;
-    setActive(false);
-    document.querySelector("video")!.srcObject = null;
-    document.querySelector<HTMLElement>("#cursor")!.hidden = true;
+    setInput("");
+    caption("");
+    info("");
+    setCount(21);
+    video.current!.srcObject = null;
+    cursor.current!.hidden = true;
     document.querySelector(".target")?.classList.remove("target");
+    skeleton(preview.current!, [sample()]);
+    pen.current?.end();
   }
-  async function start() {
-    if (controller.current) {
-      stop();
+  async function start(simulated = false) {
+    stop();
+    show("");
+    const c = (controller.current = new AbortController());
+    setInput(simulated ? "demo" : "camera");
+    info("Starting…");
+    setCount(0);
+    const pointer = cursor.current!;
+    const read = gestures(
+      pointer,
+      (dx, dy) =>
+        drag(
+          dx,
+          dy,
+          parseFloat(pointer.style.left) + dx,
+          parseFloat(pointer.style.top) + dy,
+        ),
+      zoom,
+      () => show((p) => (p ? "" : "Commands")),
+      !simulated,
+    );
+    function frame(hands: Point[][], t: number) {
+      const message = read(hands, t);
+      if (c.signal.aborted) return;
+      if (message !== "Pinching") pen.current?.end();
+      info(message);
+      setCount(hands.length * 21);
+      skeleton(preview.current!, hands);
+    }
+    if (simulated) {
+      if (innerWidth <= 880) window.scrollTo(0, 0);
+      setTool(0);
+      if (engineering) {
+        if (!file) {
+          select(2);
+          explode(true);
+        }
+        stage.current?.reset();
+      }
+      if (medical) reset();
+      caption(
+        draw
+          ? "Circle a detail with a pinch"
+          : medical
+            ? "Browse adjacent slices"
+            : file
+              ? "Rotate your model"
+              : "Inspect the stator windings",
+      );
+      const bounds = document.querySelector("#ink")!.getBoundingClientRect();
+      const begin = performance.now();
+      function animate(t: number) {
+        if (c.signal.aborted) return;
+        const progress = (t - begin) / 4600;
+        if (progress >= 1) {
+          if (draw || progress >= 1.7) {
+            stop();
+            return;
+          }
+          caption(
+            medical
+              ? "Zoom in on the current slice"
+              : "Spread both hands to inspect detail",
+          );
+          const gap =
+            0.175 + 0.065 * Math.sin(((progress - 1) * Math.PI) / 0.7);
+          const pair = [-gap, gap].map((offset) =>
+            sample(0, 0, true).map((p) => ({
+              x: (p.x - 0.5) * 0.49 + 0.5 + offset,
+              y: p.y * 0.72 + 0.14,
+            })),
+          );
+          frame(pair, t);
+          requestAnimationFrame(animate);
+          return;
+        }
+        const a =
+          Math.max(0, Math.min(1, (progress - 0.12) / 0.76)) * Math.PI * 2;
+        frame(
+          [
+            sample(
+              draw
+                ? 0.86 -
+                    (0.72 *
+                      (bounds.left +
+                        bounds.width * (0.53 + 0.095 * Math.sin(a)))) /
+                      innerWidth -
+                    0.58
+                : 0.14 * Math.sin(a),
+              draw
+                ? 0.14 +
+                    (0.72 *
+                      (bounds.top +
+                        bounds.height * (0.48 + 0.1 * Math.cos(a)))) /
+                      innerHeight -
+                    0.4
+                : 0.105 * Math.cos(a) - 0.04,
+              progress > 0.1 && progress < 0.9,
+            ),
+          ],
+          t,
+        );
+        requestAnimationFrame(animate);
+      }
+      requestAnimationFrame(animate);
       return;
     }
-    show("");
-    setActive(true);
-    info("Starting…");
-    const c = (controller.current = new AbortController());
-    const read = gestures(
-      document.querySelector("#cursor")!,
-      drag,
-      (r) => {
-        if (!overlay.current) stage.current?.scale(r);
-      },
-      () => show((p) => (p ? "" : "Commands")),
-    );
     function fail() {
       if (!c.signal.aborted) {
         stop();
@@ -84,26 +324,22 @@ function App() {
       }
     }
     try {
-      await track(
-        document.querySelector("video")!,
-        c.signal,
-        (hands, t) => info(read(hands, t)),
-        fail,
-      );
+      await track(video.current!, c.signal, frame, fail);
     } catch {
       fail();
     }
   }
   useEffect(() => {
-    overlay.current = panel;
-  }, [panel]);
-  useEffect(() => {
-    lake(document.querySelector("#lake")!);
+    skeleton(preview.current!, [sample()]);
+    sampleStack()
+      .then((urls) => {
+        images.current = urls;
+        setStack((old) => (old.length ? old : urls));
+      })
+      .catch(() => warn("Sample unavailable. Open a local series."));
+    pen.current = ink(document.querySelector("#ink")!);
     try {
-      stage.current = scene(
-        document.querySelector("#stage")!,
-        Array.from(document.querySelectorAll(".dock canvas")),
-      );
+      stage.current = scene(document.querySelector("#stage")!);
     } catch (e) {
       console.error(e);
       show("3D unavailable");
@@ -116,113 +352,495 @@ function App() {
         show("");
         stop();
       }
-      if (e.key.toLowerCase() === "r") action(3);
+      if (e.key.toLowerCase() === "r" && state.current.page !== 2) reset();
     });
     window.addEventListener("pagehide", stop);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) stop();
     });
   }, []);
-  const rail = tools.map((Icon, i) => (
-    <button
-      key={i}
-      aria-label={labels[i]}
-      aria-pressed={i === tool}
-      onClick={() => action(i)}
-    >
+  useEffect(() => {
+    stage.current?.configure(part, spread, wire, !!file);
+  }, [part, spread, wire, file, page]);
+  function navigate(i: number) {
+    if (demo) stop();
+    setPage(i);
+    setTool(0);
+    show("");
+    warn("");
+    distance.current = 0;
+  }
+  const nav = [Cog, HeartPulse, PenLine].map((Icon, i) => (
+    <button key={i} aria-pressed={page === i} onClick={() => navigate(i)}>
       <Icon />
-      <span>{labels[i]}</span>
+      {tabs[i]}
     </button>
   ));
+  const rail = draw ? (
+    <>
+      {colors.map((c) => (
+        <button
+          key={c}
+          aria-label={"Ink " + c}
+          aria-pressed={color === c}
+          onClick={() => paint(c)}
+        >
+          <i style={{ background: c }} />
+        </button>
+      ))}
+      <button aria-label="Undo" onClick={() => pen.current?.undo()}>
+        <Undo2 />
+      </button>
+      <button aria-label="Clear drawing" onClick={reset}>
+        <Trash2 />
+      </button>
+    </>
+  ) : (
+    <>
+      {[medical ? Layers : Rotate3D, medical ? Activity : Move, Scaling].map(
+        (Icon, i) => (
+          <button
+            key={i}
+            aria-pressed={tool === i}
+            onClick={() => {
+              setTool(i);
+              show("");
+            }}
+          >
+            <Icon />
+            {labels[i]}
+          </button>
+        ),
+      )}
+      <button onClick={reset}>
+        <RotateCcw />
+        Reset
+      </button>
+    </>
+  );
+  const camera = (
+    <button
+      className="camera"
+      onClick={() => {
+        show("");
+        active ? stop() : start();
+      }}
+    >
+      {active ? <VideoOff /> : <Video />}
+      {active ? "Stop camera" : "Enable camera"}
+    </button>
+  );
+  const last = useRef<Point | null>(null);
   return (
     <main>
-      <canvas id="lake" />
-      <div className="shade" />
-      <div className="orbit">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-      <canvas
-        id="stage"
-        aria-label="3D workspace"
-        onPointerDown={(e) => {
-          dragging.current = true;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onLostPointerCapture={() => (dragging.current = false)}
-        onPointerMove={(e) => {
-          if (dragging.current) drag(e.movementX, e.movementY);
-        }}
-        onWheel={(e) => stage.current?.scale(Math.exp(-e.deltaY * 0.0015))}
-      />
       <header>
         <div className="brand">
           <svg
-            viewBox="0 0 42 38"
+            viewBox="0 0 40 40"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.8"
+            strokeWidth="3"
           >
             {[0, 60, 120].map((a) => (
               <ellipse
                 key={a}
-                cx="21"
-                cy="19"
+                cx="20"
+                cy="20"
                 rx="18"
-                ry="9"
-                transform={"rotate(" + a + " 21 19)"}
+                ry="8"
+                transform={"rotate(" + a + " 20 20)"}
               />
             ))}
           </svg>
           Holo
         </div>
-        <div className="title">3D Workspace</div>
-        <button className="camera" onClick={start}>
-          {active ? <VideoOff /> : <Video />}
-          {active ? "Stop camera" : "Enable camera"}
-        </button>
-        <button
-          className="glass round"
-          aria-label="Toggle fullscreen"
-          onClick={() =>
-            full
-              ? document.exitFullscreen()
-              : document.documentElement.requestFullscreen()
-          }
-        >
-          {full ? <Minimize /> : <Maximize />}
-        </button>
-      </header>
-      <aside className="glass rail">{rail}</aside>
-      <div className="preview glass" hidden={!active}>
-        <video muted playsInline />
-        <div>{status}</div>
-      </div>
-      <footer>
-        <div className="dock glass">
-          {names.map((n, i) => (
+        <nav>{nav}</nav>
+        <div className="actions">
+          {camera}
+          {document.fullscreenEnabled && (
             <button
-              key={n}
-              aria-pressed={choice === i}
-              onClick={() => select(i)}
+              aria-label="Toggle fullscreen"
+              onClick={() =>
+                full
+                  ? document.exitFullscreen()
+                  : document.documentElement.requestFullscreen()
+              }
             >
-              <canvas />
-              {n}
+              {full ? <Minimize /> : <Maximize />}
             </button>
-          ))}
+          )}
         </div>
-        <div className="hint">
-          {active ? <Hand /> : <Mouse />}
-          {active ? "Pinch and drag" : "Drag"} to {labels[tool].toLowerCase()}{" "}
-          <b /> {active ? "Two pinches" : "Scroll"} to zoom
+      </header>
+      <div className="workspace">
+        <div className="center">
+          <div
+            className={draw ? "viewport board" : "viewport"}
+            onPointerDown={(e) => {
+              distance.current = 0;
+              if ((e.target as Element).closest("button")) return;
+              last.current = { x: e.clientX, y: e.clientY };
+              e.currentTarget.setPointerCapture(e.pointerId);
+              if (draw) drag(0, 0, e.clientX, e.clientY);
+            }}
+            onLostPointerCapture={() => {
+              last.current = null;
+              pen.current?.end();
+            }}
+            onPointerMove={(e) => {
+              if (last.current) {
+                drag(
+                  e.clientX - last.current.x,
+                  e.clientY - last.current.y,
+                  e.clientX,
+                  e.clientY,
+                );
+                last.current = { x: e.clientX, y: e.clientY };
+              }
+            }}
+            onWheel={(e) => zoom(Math.exp(-e.deltaY * 0.0015))}
+          >
+            <canvas
+              id="stage"
+              style={{ visibility: engineering ? "visible" : "hidden" }}
+            />
+
+            {medical && stack[slice] && (
+              <img
+                id="scan"
+                alt={"Slice " + (slice + 1)}
+                draggable={false}
+                src={stack[slice]}
+                style={{
+                  transform: "scale(" + magnification + ")",
+                  filter: "contrast(" + contrast + ")",
+                }}
+              />
+            )}
+            {draw && background && (
+              <img
+                id="background"
+                src={background}
+                draggable={false}
+                alt="Teaching reference"
+              />
+            )}
+            <canvas id="ink" hidden={!draw} />
+            <div hidden={!engineering}>
+              {parts.map((n, i) => (
+                <button
+                  id={"part" + i}
+                  key={i}
+                  className="tag"
+                  aria-label={"Isolate " + n}
+                  onClick={() => select(i)}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="context">
+            {step ||
+              (engineering
+                ? file || parts[part] || "Brushless motor"
+                : medical
+                  ? "Slice " +
+                    (slice + 1) +
+                    " / " +
+                    stack.length +
+                    "  /  " +
+                    Math.round(magnification * 100) +
+                    "%"
+                  : title)}
+          </div>
+          <footer>
+            <div className="rail glass">{rail}</div>
+            <div className="hint">
+              {input ? <Hand /> : <Mouse />}
+              {input ? "Pinch and drag" : "Drag"} to{" "}
+              {draw ? "draw" : labels[tool].toLowerCase()}
+              {!draw && (
+                <>
+                  <b />
+                  {input
+                    ? "Two pinches"
+                    : navigator.maxTouchPoints
+                      ? "Use Scale"
+                      : "Scroll"}{" "}
+                  to zoom
+                </>
+              )}
+            </div>
+          </footer>
         </div>
-      </footer>
-      <button className="guide glass" onClick={() => show("Gesture guide")}>
-        <Hand />
-        Gesture guide
-      </button>
+        <aside className="left">
+          <div className="intro">
+            <small>
+              <i />{" "}
+              {engineering
+                ? "Design review"
+                : medical
+                  ? "Training only"
+                  : "Presentation"}
+            </small>
+            <h1>
+              {engineering
+                ? "Part inspection"
+                : medical
+                  ? "Image review"
+                  : "Whiteboard"}
+            </h1>
+            <p>
+              {engineering
+                ? "Inspect a part hands-free at the workbench."
+                : medical
+                  ? "Browse a teaching series without touching the workstation."
+                  : "Mark up a reference image while presenting."}
+            </p>
+          </div>
+          {engineering ? (
+            <section className="glass">
+              <h3>
+                <Layers />
+                {file ? "Local model" : "Motor assembly"}
+              </h3>
+              {file ? (
+                <>
+                  <p>{file}</p>
+                  <button
+                    className="unit"
+                    onClick={() => {
+                      setFile("");
+                      reset();
+                    }}
+                  >
+                    Load sample motor
+                  </button>
+                </>
+              ) : (
+                <>
+                  {parts.map((n, i) => (
+                    <button
+                      className="unit"
+                      key={n}
+                      aria-pressed={i === part}
+                      onClick={() => select(i === part ? -1 : i)}
+                    >
+                      <em>{i + 1}</em>
+                      {n}
+                      <ChevronRight />
+                    </button>
+                  ))}
+                  {part >= 0 ? (
+                    <>
+                      <p>{notes[part]}</p>
+                      <button className="demo" onClick={() => select(-1)}>
+                        Show assembly
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="layer"
+                      aria-pressed={spread}
+                      onClick={() => explode(!spread)}
+                    >
+                      Exploded view
+                      <b />
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                className="layer"
+                aria-pressed={wire}
+                onClick={() => mesh(!wire)}
+              >
+                Wireframe
+                <b />
+              </button>
+            </section>
+          ) : medical ? (
+            <section className="glass">
+              <h3>
+                <Layers />
+                {sampleSeries ? "Brain MRI" : "Local series"}
+              </h3>
+              <div className="row">
+                <button aria-label="Previous slice" onClick={() => browse(-1)}>
+                  <ChevronLeft />
+                </button>
+                {slice + 1} of {stack.length}
+                <button aria-label="Next slice" onClick={() => browse(1)}>
+                  <ChevronRight />
+                </button>
+              </div>
+              <input
+                aria-label="Slice"
+                type="range"
+                min={0}
+                max={Math.max(0, stack.length - 1)}
+                value={slice}
+                onChange={(e) => setSlice(+e.target.value)}
+              />
+              <button
+                className="demo"
+                onClick={() =>
+                  mark(
+                    marks.includes(slice)
+                      ? marks.filter((v) => v !== slice)
+                      : [...marks, slice],
+                  )
+                }
+              >
+                <Bookmark />
+                {marks.includes(slice) ? "Unmark slice" : "Bookmark slice"}
+              </button>
+              <div className="marks">
+                {marks.map((v) => (
+                  <button key={v} onClick={() => setSlice(v)}>
+                    {v + 1}
+                  </button>
+                ))}
+              </div>
+              {sampleSeries ? (
+                <p className="credit">
+                  <a href="https://imagej.net/ij/images/mri-stack.zip">
+                    ImageJ sample
+                  </a>{" "}
+                  &middot; No diagnostic use
+                </p>
+              ) : (
+                <button
+                  onClick={() => {
+                    setStack(images.current);
+                    setSample(true);
+                    mark([]);
+                    setSlice(13);
+                    adjust(1);
+                    magnify(1);
+                  }}
+                >
+                  Load sample MRI
+                </button>
+              )}
+            </section>
+          ) : (
+            <section className="glass">
+              <h3>
+                <PenLine />
+                Lesson board
+              </h3>
+              <p>
+                Choose an ink color, then pinch and drag to draw. Release to
+                lift the pen.
+              </p>
+              <button
+                className="unit"
+                onClick={() => board("triangle.svg", "Geometry lesson")}
+              >
+                Geometry sample
+              </button>
+              <button className="unit" onClick={() => board("", "Whiteboard")}>
+                New blank board
+              </button>
+            </section>
+          )}
+          <section className="glass files">
+            <label>
+              <Upload />
+              {engineering
+                ? "Open STL"
+                : medical
+                  ? "Open image series"
+                  : "Open image"}
+              <input
+                type="file"
+                multiple={medical}
+                accept={engineering ? ".stl" : "image/jpeg,image/png"}
+                onChange={(e) => {
+                  if (e.target.files?.length)
+                    open([...Array.from(e.target.files)]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {!draw && (
+              <button
+                disabled={medical && !stack.length}
+                onClick={() =>
+                  board(
+                    snapshot(),
+                    engineering
+                      ? file || parts[part] || "Motor assembly"
+                      : "Slice " + (slice + 1),
+                  )
+                }
+              >
+                <PenLine />
+                Annotate view
+              </button>
+            )}
+            <button disabled={medical && !stack.length} onClick={save}>
+              <Download />
+              Save PNG
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </section>
+        </aside>
+        <aside className="right">
+          <section className="glass">
+            <h3>
+              <ScanLine />
+              Hand tracking
+            </h3>
+            <div className="preview">
+              <video muted playsInline ref={video} hidden={!active} />
+              <canvas ref={preview} width="480" height="360" />
+              <small>{active ? "Camera" : demo ? "Replay" : "Sample"}</small>
+            </div>
+            <div className="readout">
+              <Activity />
+              <div>{status || "Camera off"}</div>
+              <span>{count} points</span>
+            </div>
+            {!active && (
+              <button
+                className="demo"
+                onClick={() => (demo ? stop() : start(true))}
+              >
+                {demo ? <Square /> : <Play />}
+                {demo ? "Stop demo" : "Play gesture demo"}
+              </button>
+            )}
+          </section>
+          <section className="glass guide">
+            <h3>
+              <Hand />
+              Gestures
+            </h3>
+            {[Pointer, HandGrab, draw ? Hand : ZoomIn].map((Icon, i) => (
+              <div className="gesture" key={i}>
+                <Icon />
+                {
+                  ["Point", "Pinch & drag", draw ? "Open palm" : "Two pinches"][
+                    i
+                  ]
+                }
+                <span>
+                  {
+                    ["Aim", draw ? "Draw" : labels[tool], draw ? "Menu" : "Zoom"][
+                      i
+                    ]
+                  }
+                </span>
+              </div>
+            ))}
+            <button onClick={() => show("Gesture guide")}>
+              Gesture guide <ChevronRight />
+            </button>
+          </section>
+        </aside>
+      </div>
       {panel && (
         <div className="veil" onClick={() => show("")}>
           <section
@@ -239,60 +857,46 @@ function App() {
               <X />
             </button>
             <h2>{panel}</h2>
-            {panel === "Gesture guide" ? (
+            {panel === "Commands" ? (
               <>
-                <p>Keep your hand in view with your palm facing the camera.</p>
-                {[
-                  "Point|Aim at a control",
-                  "Pinch|Select a control",
-                  "Pinch and drag|Use the active tool",
-                  "Open palm|Hold to toggle commands",
-                  "Pinch with both hands|Spread or close to zoom",
-                ].map((s) => (
-                  <div className="row" key={s}>
-                    {s.split("|").map((v) => (
+                <div className="rail">{nav}</div>
+                <div className="rail">{rail}</div>
+              </>
+            ) : panel === "Gesture guide" ? (
+              <>
+                <p>
+                  Face your palm toward the camera. Release between gestures.
+                </p>
+                {guide.map((g) => (
+                  <div className="row" key={g}>
+                    {g.split("|").map((v) => (
                       <span key={v}>{v}</span>
                     ))}
                   </div>
                 ))}
                 <p>
-                  Tracking stays on this device. Press Esc to stop the camera.
+                  MediaPipe tracks 21 points per hand. Holo compares the gap
+                  between your thumb and index finger with your palm length to
+                  detect a pinch. The demo sends simulated points through the
+                  same controls.
                 </p>
-                <button
-                  className="camera"
-                  onClick={() => (active ? show("") : start())}
-                >
-                  {active ? "Got it" : "Enable camera"}
-                </button>
-              </>
-            ) : panel === "Commands" ? (
-              <>
-                <div className="commands">{rail}</div>
-                <div className="row">
-                  <button onClick={() => select((choice + 4) % 5)}>
-                    <ChevronLeft />
-                    Previous
-                  </button>
-                  {names[choice]}
-                  <button onClick={() => select((choice + 1) % 5)}>
-                    Next
-                    <ChevronRight />
-                  </button>
-                </div>
+                <p>
+                  <ShieldCheck /> Video stays on this device. Press Esc to stop
+                  tracking.
+                </p>
+                {camera}
               </>
             ) : panel === "3D unavailable" ? (
               <p>
-                Enable hardware acceleration in Edge and reopen Holo to use
-                WebGL 2.
+                Enable WebGL 2 and hardware acceleration to view the 3D scenes.
               </p>
             ) : (
               <>
                 <p>
-                  Allow camera access in Edge and Windows, then close any other
-                  apps using your webcam. You can also use the mouse.
+                  Check camera permissions and close other apps using your
+                  webcam. You can also try the gesture demo.
                 </p>
-                <button className="camera" onClick={start}>
-                  <Scan />
+                <button className="camera" onClick={() => start()}>
                   Try again
                 </button>
               </>
@@ -300,7 +904,7 @@ function App() {
           </section>
         </div>
       )}
-      <div id="cursor" hidden />
+      <div id="cursor" ref={cursor} hidden />
     </main>
   );
 }

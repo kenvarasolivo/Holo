@@ -1,10 +1,11 @@
-﻿import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 type Point = { x: number; y: number };
 export function gestures(
   cursor: HTMLElement,
   drag: (x: number, y: number) => void,
   zoom: (r: number) => void,
   menu: () => void,
+  interactive = true,
 ) {
   let selected = false;
   let last: Point | undefined,
@@ -77,7 +78,9 @@ export function gestures(
     if (pinch && pressed && last && !button) drag(x - last.x, y - last.y);
     if (!pinch) {
       button?.classList.remove("target");
-      button = document.elementFromPoint(x, y)?.closest("button") ?? null;
+      button = interactive
+        ? (document.elementFromPoint(x, y)?.closest("button") ?? null)
+        : null;
       button?.classList.add("target");
     }
     cursor.hidden = false;
@@ -111,9 +114,13 @@ export async function track(
   const { FilesetResolver, HandLandmarker } =
     await import("@mediapipe/tasks-vision");
   const detector = await HandLandmarker.createFromOptions(
-    await FilesetResolver.forVisionTasks(new URL("wasm", document.baseURI).href),
+    await FilesetResolver.forVisionTasks(
+      new URL("wasm", document.baseURI).href,
+    ),
     {
-      baseOptions: { modelAssetPath: new URL("hand.task", document.baseURI).href },
+      baseOptions: {
+        modelAssetPath: new URL("hand.task", document.baseURI).href,
+      },
       runningMode: "VIDEO",
       numHands: 2,
     },

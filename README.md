@@ -1,6 +1,12 @@
-﻿# Holo
+# Holo
 
-Holo is a browser-based 3D workspace with local webcam gesture tracking.
+Holo is a browser-based spatial interaction lab with local webcam hand tracking. Choose **Play gesture demo** to try the controls without camera access. The replay uses synthetic landmarks, while **Enable camera** runs MediaPipe on live video.
+
+- **Engineering** lets you inspect an illustrative brushless motor, isolate parts, toggle wireframe or open your own STL model up to 30 MB. Imported models are treated as a single mesh.
+- **Healthcare** is an educational image viewer. Browse the [ImageJ MRI stack](https://imagej.net/ij/images/mri-stack.zip) or select local PNG/JPEG teaching images sorted by filename. Drag right or up to advance, bookmark slices, adjust contrast and zoom. This prototype is for teaching with de-identified material only. It does not interpret DICOM or support diagnostic use.
+- **Teaching** lets you draw over a geometry lesson, a local image, or a snapshot from either viewer. Choose **Annotate view** to replace the current board with a snapshot. Use **Save PNG** to keep your work before changing boards or refreshing.
+
+Files and annotations stay in browser memory. The gesture demo uses simulated hand positions and never requires a webcam.
 
 ## Windows desktop control
 
@@ -29,8 +35,8 @@ To test the production build locally, run `npm ci`, `npx playwright install chro
 
 Double-click Holo.cmd on Windows with Node.js 22 installed. Keep the terminal open while using the Edge window. Close the terminal to stop serving the app. After editing, run npm run build to refresh the launcher build or npm run dev for live changes.
 
-Drag anywhere on the scene to use Rotate, Move or Scale. Scroll to resize, press R to reset, or select a shape to center it. Enable camera requests video only. Use one index finger to aim, then touch thumb to index to select a highlighted button. Pinch away from buttons and drag to manipulate the object. Pinch with both hands and vary the distance between them to zoom. Hold a spread palm for about 0.65 seconds to toggle commands. Release between gestures. Escape or hiding the tab stops tracking.
+Choose a tool, then drag. Scroll to resize or press R to reset the viewer. Enable camera requests video only. Use one index finger to aim, then touch thumb to index to select a highlighted button. Pinch away from buttons and drag to manipulate the object. Pinch with both hands and vary the distance between them to zoom. Hold a spread palm for about 0.65 seconds to toggle commands. Release between gestures. Escape or hiding the tab stops tracking.
 
-The web version and Holo.cmd only control the 3D scene. Both modes process video locally. The local model is Google's [MediaPipe hand landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). The public/wasm runtime is copied from @mediapipe/tasks-vision. Refresh it when upgrading the package.
+The web version and Holo.cmd control only the browser workspace. Both modes process video locally. The local model is Google's [MediaPipe hand landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). The public/wasm runtime is copied from @mediapipe/tasks-vision. Refresh it when upgrading the package.
 
 Run npm test with the dev server running at localhost port 5173. The browser test uses a simulated camera and synthetic landmarks. Use npx playwright install chromium if the browser is missing.
