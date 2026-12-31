@@ -1,4 +1,4 @@
-﻿import { track } from "../src/hands";
+import { track } from "../src/track";
 import { commands, controller } from "./gestures";
 type Host = {
   postMessage: (s: string) => void;

@@ -48,6 +48,7 @@ export function controller(send: (action: string) => void) {
       return "Show one hand";
     }
     if (t - lastSeen > 600) release();
+    const elapsed = Math.min(80, Math.max(1, t - lastSeen));
     lastSeen = t;
     const h = hands[0],
       tip = h[8];
@@ -114,7 +115,7 @@ export function controller(send: (action: string) => void) {
       // Holding still is a click, even when the user releases slowly.
       if (
         !down &&
-        t - since >= 400 &&
+        t - since >= 150 &&
         gap(h) < 0.39 &&
         anchor &&
         distance(anchor, tip) > 0.032
@@ -158,7 +159,8 @@ export function controller(send: (action: string) => void) {
     const dx = clamp(1 - tip.x) - x,
       dy = clamp(tip.y) - y;
     const delta = Math.hypot(dx, dy);
-    const rate = pointing ? Math.min(0.6, 0.12 + delta * 4) : 1;
+    const tau = 14 + 85 / (1 + (delta / 0.025) ** 2);
+    const rate = pointing ? 1 - Math.exp(-elapsed / tau) : 1;
     aimedUntil = t + 650;
     pointing = true;
     if (delta < 0.003 && rate !== 1)

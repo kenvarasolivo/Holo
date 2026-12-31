@@ -34,8 +34,9 @@ import {
 } from "lucide-react";
 import { scene, parts, notes, type Tool } from "./scene";
 import { sampleStack, picture, composite } from "./files";
-import { gestures, track } from "./hands";
-import { sample, skeleton, ink, type Point } from "./vision";
+import { gestures } from "./hands";
+import { track } from "./track";
+import { sample, penSample, skeleton, ink, type Point } from "./vision";
 import "./style.css";
 
 const tabs = ["Engineering", "Healthcare", "Teaching"],
@@ -50,6 +51,7 @@ const guide = [
 function App() {
   const [page, setPage] = useState(0),
     [tool, setTool] = useState(0),
+    [airPen, setAirPen] = useState(false),
     [panel, show] = useState(""),
     [full, expand] = useState(false);
   const [part, select] = useState(-1),
@@ -80,8 +82,8 @@ function App() {
   const cursor = useRef<HTMLDivElement>(null),
     video = useRef<HTMLVideoElement>(null),
     preview = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ page, tool, panel, color, stack });
-  state.current = { page, tool, panel, color, stack };
+  const state = useRef({ page, tool, panel, color, stack, airPen });
+  state.current = { page, tool, panel, color, stack, airPen };
   const active = input === "camera",
     demo = input === "demo",
     engineering = page === 0,
@@ -220,21 +222,28 @@ function App() {
     const pointer = cursor.current!;
     const read = gestures(
       pointer,
-      (dx, dy) =>
-        drag(
-          dx,
-          dy,
-          parseFloat(pointer.style.left) + dx,
-          parseFloat(pointer.style.top) + dy,
-        ),
+      drag,
       zoom,
       () => show((p) => (p ? "" : "Commands")),
       !simulated,
+      (x, y) => {
+        distance.current = 0;
+        if (state.current.page === 2) drag(0, 0, x, y);
+      },
     );
     function frame(hands: Point[][], t: number) {
-      const message = read(hands, t);
+      const { page, panel, airPen } = state.current;
+      if (last.current) return;
+      const message = read(
+        hands,
+        t,
+        page === 2 && !panel && airPen,
+        simulated
+          ? 4 / 3
+          : video.current!.videoWidth / video.current!.videoHeight,
+      );
       if (c.signal.aborted) return;
-      if (message !== "Pinching") pen.current?.end();
+      if (message !== "Pinching" && message !== "Writing") pen.current?.end();
       info(message);
       setCount(hands.length * 21);
       skeleton(preview.current!, hands);
@@ -252,7 +261,9 @@ function App() {
       if (medical) reset();
       caption(
         draw
-          ? "Circle a detail with a pinch"
+          ? airPen
+            ? "One finger to write, two to lift"
+            : "Circle a detail with a pinch"
           : medical
             ? "Browse adjacent slices"
             : file
@@ -288,30 +299,27 @@ function App() {
         }
         const a =
           Math.max(0, Math.min(1, (progress - 0.12) / 0.76)) * Math.PI * 2;
-        frame(
-          [
-            sample(
-              draw
-                ? 0.86 -
-                    (0.72 *
-                      (bounds.left +
-                        bounds.width * (0.53 + 0.095 * Math.sin(a)))) /
-                      innerWidth -
-                    0.58
-                : 0.14 * Math.sin(a),
-              draw
-                ? 0.14 +
-                    (0.72 *
-                      (bounds.top +
-                        bounds.height * (0.48 + 0.1 * Math.cos(a)))) /
-                      innerHeight -
-                    0.4
-                : 0.105 * Math.cos(a) - 0.04,
-              progress > 0.1 && progress < 0.9,
-            ),
-          ],
-          t,
-        );
+        const down = progress > 0.1 && progress < 0.9;
+        if (draw) {
+          const x =
+            0.86 -
+            (0.72 *
+              (bounds.left + bounds.width * (0.53 + 0.095 * Math.sin(a)))) /
+              innerWidth;
+          const y =
+            0.14 +
+            (0.72 * (bounds.top + bounds.height * (0.48 + 0.1 * Math.cos(a)))) /
+              innerHeight;
+          frame(
+            [airPen ? penSample(x, y, down) : sample(x - 0.58, y - 0.4, down)],
+            t,
+          );
+        } else {
+          frame(
+            [sample(0.14 * Math.sin(a), 0.105 * Math.cos(a) - 0.04, down)],
+            t,
+          );
+        }
         requestAnimationFrame(animate);
       }
       requestAnimationFrame(animate);
@@ -364,6 +372,7 @@ function App() {
   }, [part, spread, wire, file, page]);
   function navigate(i: number) {
     if (demo) stop();
+    pen.current?.end();
     setPage(i);
     setTool(0);
     show("");
@@ -557,8 +566,12 @@ function App() {
             <div className="rail glass">{rail}</div>
             <div className="hint">
               {input ? <Hand /> : <Mouse />}
-              {input ? "Pinch and drag" : "Drag"} to{" "}
-              {draw ? "draw" : labels[tool].toLowerCase()}
+              {input && draw && airPen
+                ? "Point"
+                : input
+                  ? "Pinch and drag"
+                  : "Drag"}{" "}
+              to {draw ? "draw" : labels[tool].toLowerCase()}
               {!draw && (
                 <>
                   <b />
@@ -731,9 +744,22 @@ function App() {
                 Lesson board
               </h3>
               <p>
-                Choose an ink color, then pinch and drag to draw. Release to
-                lift the pen.
+                {airPen
+                  ? "With the camera on, point with just your index finger to write. Raise your middle finger too to lift the pen."
+                  : "Pinch to write and release to lift the pen. Or drag with a mouse or stylus."}
               </p>
+              <button
+                className="unit"
+                aria-pressed={airPen}
+                onClick={() => {
+                  if (demo) stop();
+                  pen.current?.end();
+                  setAirPen(!airPen);
+                }}
+              >
+                Air pen {airPen ? "on" : "off"}
+                <PenLine />
+              </button>
               <button
                 className="unit"
                 onClick={() => board("triangle.svg", "Geometry lesson")}
@@ -822,15 +848,23 @@ function App() {
               <div className="gesture" key={i}>
                 <Icon />
                 {
-                  ["Point", "Pinch & drag", draw ? "Open palm" : "Two pinches"][
-                    i
-                  ]
+                  (draw && airPen
+                    ? ["One finger", "Two fingers", "Pinch"]
+                    : [
+                        "Point",
+                        "Pinch & drag",
+                        draw ? "Open palm" : "Two pinches",
+                      ])[i]
                 }
                 <span>
                   {
-                    ["Aim", draw ? "Draw" : labels[tool], draw ? "Menu" : "Zoom"][
-                      i
-                    ]
+                    (draw && airPen
+                      ? ["Write", "Lift pen", "Select"]
+                      : [
+                          "Aim",
+                          draw ? "Draw" : labels[tool],
+                          draw ? "Menu" : "Zoom",
+                        ])[i]
                   }
                 </span>
               </div>
@@ -865,7 +899,9 @@ function App() {
             ) : panel === "Gesture guide" ? (
               <>
                 <p>
-                  Face your palm toward the camera. Release between gestures.
+                  Rest your elbow and keep your hand near the center of the
+                  camera. Touch thumb to index to pinch. In Teaching, turn on
+                  Air pen to write with one finger and lift with two.
                 </p>
                 {guide.map((g) => (
                   <div className="row" key={g}>

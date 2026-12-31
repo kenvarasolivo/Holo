@@ -425,6 +425,9 @@ p svg {
 #cursor {
   position: fixed;
   z-index: 5;
+  top: 0;
+  left: 0;
+  will-change: transform;
   pointer-events: none;
   width: 24px;
   height: 24px;
@@ -434,7 +437,10 @@ p svg {
   box-shadow: 0 0 16px cyan;
 }
 #cursor.pinch {
-  background: var(--cyan);
+  width: 12px;
+  height: 12px;
+  border-color: var(--cyan);
+  background: #54eaff44;
 }
 @media (max-height: 790px) {
   section {

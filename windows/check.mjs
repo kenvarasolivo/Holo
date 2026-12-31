@@ -25,7 +25,7 @@ frame(790, point);
 assert.equal(events.pop(), "click");
 frame(800, point);
 frame(850, pinch);
-frame(1300, hand("pinch", 0.56));
+frame(1010, hand("pinch", 0.56));
 frame(1400);
 assert.deepEqual(
   events.slice(-3).map((s) => s.split(" ")[0]),

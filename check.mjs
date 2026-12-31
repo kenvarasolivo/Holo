@@ -63,6 +63,17 @@ try {
   assert.equal(await saved.failure(), null);
   await p.getByLabel("Undo").click();
   assert.equal(await ink(), blank);
+  await p.mouse.click(450, 320);
+  assert.notEqual(await ink(), blank, "A pen tap should leave a dot");
+  await p.getByLabel("Undo").click();
+  await p.getByText("Air pen off").click();
+  await p.getByText("Play gesture demo").click();
+  await p.getByText("Writing", { exact: true }).waitFor();
+  await p.getByText("Pen up", { exact: true }).waitFor();
+  await p.getByText("Camera off").waitFor();
+  assert.notEqual(await ink(), blank);
+  await p.getByLabel("Undo").click();
+  assert.equal(await ink(), blank, "Lifting the pen should end a single stroke");
   await p.locator("input[type=file]").setInputFiles(await saved.path());
   await p.getByText("Engineering", { exact: true }).click();
   const results = await p.evaluate(async () => {

@@ -14,13 +14,19 @@ Double-click **Holo Windows.cmd** on x64 Windows to open a separate always-on-to
 
 Choose **Practice clicks safely** to check detection without moving or clicking the Windows cursor. The camera preview marks the thumb and index fingertips. Point until the preview says **Pointing**, touch the tips until the markers turn green, then separate them. The counter should increase once. Stop practice and choose **Start Windows control** when ready. **Ctrl + Shift + F8** stops tracking globally. Minimizing or closing the controller also stops it. If a hand disappears, a held drag is released. Camera timeout stops control.
 
-- Point with the index finger extended, thumb apart and remaining fingers curled. Pinch thumb and index and release to click. To drag, hold the pinch for 0.4 seconds and move your hand, then release to drop.
+- Point with your index finger, keeping your thumb apart. Touch thumb to index and release to click. To drag, hold the pinch for 0.15 seconds and move your hand, then release to drop.
 - Raise index and middle fingers and move vertically to scroll. Pinch with both hands and spread or close them for Ctrl + wheel zoom in supported apps.
 - Hold a spread palm for 0.7 seconds to open commands. Point to highlight an option in the controller, then pinch to choose. Options include app switching, Task View, showing the desktop, right-click at the last cursor position, cancel and stop.
 
 Use ordinary desktop apps at the same privilege level. Elevated windows, UAC prompts and the lock screen are outside the intended scope. The controller does not provide text dictation or arbitrary keyboard input.
 
 Run `node --experimental-strip-types windows/check.mjs` for gesture checks. The built executable accepts `--self-test` to test WebView2 with simulated video and native mouse and keyboard output disabled.
+
+## Writing in Teaching
+
+Choose **Air pen off** to turn it on, then try **Play gesture demo** or **Enable camera**. Hold up your index and middle fingers to aim. Fold your middle finger to start writing and raise it again to lift the pen. Keep your other fingers relaxed and curled. Pinch to select highlighted controls. With Air pen off, pinch and move to draw. A brief touch makes a dot.
+
+The browser and Windows controller run hand detection in a local worker with one frame in flight. The whiteboard stores each stroke for undo and redraws only the newest segment while writing.
 
 ## Deploy
 
